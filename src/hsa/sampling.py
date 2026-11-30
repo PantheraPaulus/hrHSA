@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from hsa._time import require_timezone_aware
+
 
 def get_availability_domain(
     used: gpd.GeoDataFrame,
@@ -142,6 +144,7 @@ def sample_available_points(
     seed: int = 42,
     timestamp_col: str = "Timestamp",
     keep_domain_columns: bool = False,
+    match_times: bool = False,
 ) -> gpd.GeoDataFrame:
     """
     Sample available points and optionally append used points.
@@ -154,6 +157,12 @@ def sample_available_points(
         available points are sampled separately inside each individual's domain.
         If used is supplied, used points are matched by id_col and appended.
     """
+
+    if match_times:
+        if id_col is not None or used is None or used.empty or n is None or n % len(used):
+            raise ValueError("Time matching needs one domain and a multiple of the used count.")
+        # Draw uniformly across the union, including disjoint domain polygons.
+        domain = domain.dissolve().reset_index(drop=True)
 
     if domain.crs is None:
         raise ValueError("domain.crs is None; set a CRS before sampling available points.")
@@ -178,7 +187,9 @@ def sample_available_points(
             crs=domain.crs,
         ).reset_index(drop=True)
 
-        if used is not None:
+        if match_times:
+            available[timestamp_col] = used[timestamp_col].repeat(n // len(used)).array
+        elif used is not None:
             available[timestamp_col] = pd.Series(
                 pd.NaT,
                 index=available.index,
@@ -337,7 +348,7 @@ def aggregate_env(
         raise ValueError(f"Unsupported reducer: {reducer!r}")
 
     out = reducers[reducer]()
-    return out.transpose(*[d for d in ("band", "y", "x") if d in out.dims])
+    return out.transpose(*[d for d in ("time", "band", "y", "x") if d in out.dims])
 
 
 def sample_raster_stack(
@@ -371,12 +382,28 @@ def sample_raster_stack(
     if env_crs is not None and samples.crs is not None and samples.crs != env_crs:
         samples = samples.to_crs(env_crs)
 
-    raster = raster.transpose("band", "y", "x")
-
     xs = xr.DataArray(samples.geometry.x.to_numpy(), dims="points", name="x")
     ys = xr.DataArray(samples.geometry.y.to_numpy(), dims="points", name="y")
-
-    sampled = raster.sel(x=xs, y=ys, method="nearest").transpose("band", "points")
+    if "time" in raster.dims:
+        # Monthly rasters are labelled by their month of applicability in UTC.
+        if "Timestamp" not in samples:
+            raise ValueError("Monthly rasters need a Timestamp for each sample.")
+        dates = raster.indexes["time"]
+        if not isinstance(dates, pd.DatetimeIndex) or dates.tz is not None:
+            raise ValueError("Monthly time coordinates must be naive UTC datetimes.")
+        months = dates.to_period("M")
+        if not months.is_unique or months.hasnans or not len(months):
+            raise ValueError("Expected one raster per represented calendar month.")
+        times = require_timezone_aware(samples["Timestamp"], to_utc=True)
+        indices = months.get_indexer(times.dt.tz_localize(None).dt.to_period("M"))
+        dx, dy = infer_resolution(raster)
+        inside = ((xs >= raster.x.min() - dx / 2) & (xs < raster.x.max() + dx / 2)
+                  & (ys > raster.y.min() - dy / 2) & (ys <= raster.y.max() + dy / 2))
+        spatial = raster.sel(x=xs, y=ys, method="nearest")
+        sampled = spatial.isel(time=xr.DataArray(indices.clip(min=0), dims="points"))
+        sampled = sampled.where(inside & (indices >= 0)).transpose("band", "points")
+    else:
+        sampled = raster.sel(x=xs, y=ys, method="nearest").transpose("band", "points")
 
     arr = sampled.data
     arr = arr.compute() if hasattr(arr, "compute") else np.asarray(arr)

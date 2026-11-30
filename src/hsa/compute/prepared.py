@@ -165,6 +165,11 @@ def prepare_rsf_dataset(
     # cycle while preserving the established thinning implementation.
     from hsa.rsf.cv import thin_by_time
 
+    if "time" in analysis.env.dims:
+        if engine == "chunked":
+            raise ValueError("Monthly raster stacks require the reference sampling engine.")
+        engine = "reference"
+
     root = Path(path)
     manifest_csv = root / "manifest.csv"
     manifest_parquet = root / "manifest.parquet"
@@ -217,6 +222,7 @@ def prepare_rsf_dataset(
                 used=used_i,
                 seed=seed + j,
                 timestamp_col="Timestamp",
+                match_times="time" in analysis.env.dims,
             )
             points[analysis.id_col] = individual_id
 

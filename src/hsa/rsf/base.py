@@ -272,6 +272,7 @@ class RSFAnalysis(ABC):
                 used=used_i,
                 seed=seed + j,
                 timestamp_col="Timestamp",
+                match_times="time" in self.env.dims,
             )
             sampled_i[self.id_col] = individual_id
             sampled_parts.append(sampled_i)
