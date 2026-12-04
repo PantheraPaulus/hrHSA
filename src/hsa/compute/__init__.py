@@ -48,6 +48,7 @@ from hsa.compute.io import (
     write_raster_stack_zarr,
     write_table_parquet,
 )
+from hsa.compute.neighbourhood import sample_raster_neighbourhoods
 from hsa.compute.partitioned import (
     PointPartition,
     SampledPointPartition,
@@ -199,6 +200,7 @@ __all__ = [
     "resolve_execution",
     "run_on_workers",
     "sample_dynamic_covariates_tiled",
+    "sample_raster_neighbourhoods",
     "sample_raster_stack_batched",
     "sample_raster_stack_chunked",
     "sample_raster_stack_partitioned",
