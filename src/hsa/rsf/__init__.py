@@ -33,6 +33,7 @@ from hsa.rsf.frequentist_validation import (
     plot_frequentist_loio_uncertainty,
 )
 from hsa.rsf.hpc import leave_one_individual_out_rsf_prepared
+from hsa.rsf.matched import MatchedRSFFit, fit_matched_rsf
 from hsa.rsf.model import (
     PreparedRSFDesign,
     fit_prepared_rsf,
@@ -91,6 +92,8 @@ __all__ = [
     "FrequentistValidationUncertaintyResult",
     "BayesianValidationUncertaintyResult",
     # Functional kernels kept public and backwards compatible.
+    "MatchedRSFFit",
+    "fit_matched_rsf",
     "PreparedRSFDesign",
     "prepare_rsf_design",
     "fit_prepared_rsf",
