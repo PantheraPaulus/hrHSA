@@ -31,7 +31,6 @@ getting_started
 theory
 implementation
 performance
-native_neighbourhoods
 case-studies
 acknowledgements
 ```
